@@ -21,10 +21,12 @@ const lessonDescriptionInput = document.getElementById('lessonDescriptionInput')
 const lessonCategoryInput = document.getElementById('lessonCategoryInput');
 const lessonDateInput = document.getElementById('lessonDateInput');
 const lessonFileInput = document.getElementById('lessonFileInput');
+const videoUrlInput = document.getElementById('videoUrl');
 const editTitleInput = document.getElementById('editTitleInput');
 const editSessionInput = document.getElementById('editSessionInput');
 const editDescriptionInput = document.getElementById('editDescriptionInput');
 const editCategoryInput = document.getElementById('editCategoryInput');
+const editVideoUrlInput = document.getElementById('editVideoUrl');
 const editLessonFileInput = document.getElementById('editLessonFileInput');
 const uploadMessage = document.getElementById('uploadMessage');
 const editMessage = document.getElementById('editMessage');
@@ -123,9 +125,10 @@ function renderLessons() {
     const fileList = Array.isArray(lesson.file_url) ? lesson.file_url : lesson.file_url ? [{ url: lesson.file_url }] : [];
     const fileUrl = fileList[0]?.url || '#';
     const fileLabel = fileList.length > 1 ? `Open ${fileList.length} files` : 'Open file';
+    const videoBadge = lesson.video_url ? '<span class="admin-video-badge" title="Video attached">🎬</span>' : '';
     return `
       <tr>
-        <td>${title}</td>
+        <td>${title} ${videoBadge}</td>
         <td>${session}</td>
         <td>${category}</td>
         <td>${date}</td>
@@ -147,7 +150,7 @@ async function loadLessons() {
   try {
     const { data, error } = await supabaseClient
       .from('lessons')
-      .select('id, title, lesson_number, description, category, file_url, created_at, storage_path')
+      .select('id, title, lesson_number, description, category, file_url, video_url, created_at, storage_path')
       .order('created_at', { ascending: false });
 
     if (error) throw error;
@@ -157,7 +160,7 @@ async function loadLessons() {
     try {
       const { data, error: fallbackError } = await supabaseClient
         .from('lessons')
-        .select('id, title, lesson_number, description, category, file_url, created_at')
+        .select('id, title, lesson_number, description, category, file_url, video_url, created_at')
         .order('created_at', { ascending: false });
 
       if (fallbackError) throw fallbackError;
@@ -358,6 +361,7 @@ async function uploadLesson(event) {
   const description = lessonDescriptionInput?.value.trim();
   const category = lessonCategoryInput?.value;
   const lessonDate = lessonDateInput?.value;
+  const videoUrl = videoUrlInput?.value.trim() || null;
   const selectedFiles = Array.from(lessonFileInput?.files || []);
 
   if (!title || !sessionNumber || !category || !lessonDate || selectedFiles.length === 0) {
@@ -400,6 +404,7 @@ async function uploadLesson(event) {
       category,
       file_url: fileUrlEntries,
       storage_path: storagePaths,
+      video_url: videoUrl,
       created_at: lessonDate
     }]);
 
@@ -429,6 +434,7 @@ function startEditLesson(id) {
   editSessionInput.value = lesson.lesson_number || '';
   editDescriptionInput.value = lesson.description || '';
   editCategoryInput.value = lesson.category || 'Lesson Materials';
+  editVideoUrlInput.value = lesson.video_url || '';
   editForm.hidden = false;
 }
 
@@ -479,7 +485,8 @@ async function saveEditLesson(event) {
     title: editTitleInput.value.trim(),
     lesson_number: Number(editSessionInput.value),
     description: editDescriptionInput.value.trim(),
-    category: editCategoryInput.value || 'Lesson Materials'
+    category: editCategoryInput.value || 'Lesson Materials',
+    video_url: editVideoUrlInput?.value.trim() || null
   };
 
   let uploadedPaths = [];

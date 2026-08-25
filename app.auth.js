@@ -170,7 +170,7 @@ async function resolveLessonFileUrl(urlOrPath) {
 }
 
 async function logActivityEvent(studentId, lessonId, actionType) {
-  if (!supabaseClient || !studentId || !["login", "view", "download"].includes(actionType)) {
+  if (!supabaseClient || !studentId || !["login", "view", "download", "video_view"].includes(actionType)) {
     return;
   }
 
@@ -188,6 +188,23 @@ async function logActivityEvent(studentId, lessonId, actionType) {
     }
   } catch (error) {
     console.warn(`Activity logging failed for ${actionType}:`, error);
+  }
+}
+
+function getYouTubeVideoId(videoUrl) {
+  try {
+    const url = new URL(String(videoUrl || '').trim());
+    let videoId = '';
+
+    if (url.hostname === 'youtu.be' || url.hostname === 'www.youtu.be') {
+      videoId = url.pathname.slice(1);
+    } else if (url.hostname === 'youtube.com' || url.hostname === 'www.youtube.com' || url.hostname === 'm.youtube.com') {
+      videoId = url.searchParams.get('v') || url.pathname.match(/^\/embed\/([^/]+)/)?.[1] || '';
+    }
+
+    return /^[A-Za-z0-9_-]{11}$/.test(videoId) ? videoId : null;
+  } catch {
+    return null;
   }
 }
 
@@ -280,6 +297,10 @@ function createLessonCard(lesson) {
   const category = lesson.category || "General";
   const createdAt = formatDisplayDate(lesson.created_at);
   const fileListHtml = createFileList(lesson);
+  const videoUrl = String(lesson.video_url || '').trim();
+  const videoButtonHtml = videoUrl
+    ? `<button class="lesson-card__video-btn" type="button" data-video-url="${escapeHtml(videoUrl)}" data-lesson-id="${lesson.id ?? ''}">🎬 Watch Video</button>`
+    : '';
 
   return `
     <article class="lesson-card">
@@ -296,6 +317,7 @@ function createLessonCard(lesson) {
       </div>
       <div class="lesson-card__footer">
         ${fileListHtml}
+        ${videoButtonHtml}
       </div>
     </article>
   `;
@@ -533,7 +555,7 @@ async function fetchLessons() {
   try {
     const { data, error } = await supabaseClient
       .from("lessons")
-      .select("id, title, lesson_number, description, file_url, created_at, category")
+      .select("id, title, lesson_number, description, file_url, video_url, created_at, category")
       .order("lesson_number", { ascending: true });
 
     if (error) throw error;
@@ -893,13 +915,40 @@ async function openPreviewModal(fileUrl, fileName, lessonId) {
   }
 }
 
+async function openVideoModal(videoUrl, lessonId) {
+  if (!previewModal || !previewModalTitle || !previewModalBody) return;
+
+  const videoId = getYouTubeVideoId(videoUrl);
+  if (!videoId) {
+    showPortalToast('This video link is not valid.');
+    return;
+  }
+
+  previewModalTitle.textContent = 'Lesson video';
+  previewModalBody.innerHTML = `<iframe class="preview-frame video-frame" src="https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1" title="Lesson video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+  previewModal.hidden = false;
+  document.body.classList.add("modal-open");
+  if (previewOpenButton) previewOpenButton.hidden = true;
+  if (previewDownloadButton) previewDownloadButton.hidden = true;
+  await logActivityEvent(currentStudentId, Number.isFinite(Number(lessonId)) ? Number(lessonId) : null, "video_view");
+}
+
 function closeModal() {
   if (!previewModal) return;
   previewModal.hidden = true;
+  if (previewModalBody) previewModalBody.innerHTML = "";
   document.body.classList.remove("modal-open");
+  if (previewOpenButton) previewOpenButton.hidden = false;
+  if (previewDownloadButton) previewDownloadButton.hidden = false;
 }
 
 function handleLessonCardAction(event) {
+  const videoButton = event.target.closest(".lesson-card__video-btn");
+  if (videoButton) {
+    openVideoModal(videoButton.dataset.videoUrl, videoButton.dataset.lessonId);
+    return;
+  }
+
   const previewButton = event.target.closest(".lesson-card__preview-btn");
   if (previewButton) {
     const previewUrl = previewButton.dataset.previewUrl;
