@@ -936,6 +936,7 @@ async function openVideoModal(videoUrl, lessonId) {
 function closeModal() {
   if (!previewModal) return;
   previewModal.hidden = true;
+  if (previewModalBody) previewModalBody.innerHTML = "";
   document.body.classList.remove("modal-open");
   if (previewOpenButton) previewOpenButton.hidden = false;
   if (previewDownloadButton) previewDownloadButton.hidden = false;
