@@ -13,7 +13,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="style.css?v=1.0.1" />
+    <link rel="stylesheet" href="style.css?v=1.0.2" />
   </head>
   <body>
     <div class="admin-shell">
@@ -88,6 +88,10 @@
                     <option value="General">General</option>
                   </select>
                 </div>
+                <div class="admin-form__field">
+                  <label for="videoUrl">Video Link (YouTube, optional)</label>
+                  <input id="videoUrl" name="videoUrl" type="url" placeholder="https://youtube.com/watch?v=xxxxxxx" />
+                </div>
                 <div id="uploadMessage" class="auth-form__message" role="status"></div>
                 <div class="admin-form__field">
                   <label for="lessonDateInput">Date</label>
@@ -127,6 +131,10 @@
                     <option value="Slide">Slide</option>
                     <option value="General">General</option>
                   </select>
+                </div>
+                <div class="admin-form__field">
+                  <label for="editVideoUrl">Video Link (YouTube, optional)</label>
+                  <input id="editVideoUrl" name="editVideoUrl" type="url" placeholder="https://youtube.com/watch?v=xxxxxxx" />
                 </div>
                 <div id="editMessage" class="auth-form__message" role="status"></div>
                 <div class="admin-form__field">
@@ -189,6 +197,6 @@
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="admin.js?v=1.0.1"></script>
+    <script src="admin.js?v=1.0.2"></script>
   </body>
 </html>
