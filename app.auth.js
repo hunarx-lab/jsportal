@@ -9,6 +9,7 @@ const supabaseClient =
 const pageShell = document.querySelector(".page-shell");
 const authContainer = document.getElementById("authContainer");
 const lessonsContainer = document.getElementById("lessonsContainer");
+const recordedLessonsContainer = document.getElementById("recordedLessonsContainer");
 const authForm = document.getElementById("authForm");
 const authTitle = document.getElementById("authTitle");
 const authSubmitBtn = document.getElementById("authSubmitBtn");
@@ -37,6 +38,7 @@ const themeToggleBtn = document.getElementById("themeToggleBtn");
 const lessonFilters = document.getElementById("lessonFilters");
 const placeholderContent = document.getElementById("placeholderContent");
 const lessonsSection = document.getElementById("lessonsSection");
+const recordedLessonsSection = document.getElementById("recordedLessonsSection");
 const previewModal = document.getElementById("previewModal");
 const previewModalTitle = document.getElementById("previewModalTitle");
 const previewModalBody = document.getElementById("previewModalBody");
@@ -52,6 +54,7 @@ const STORAGE_DOWNLOADED_KEY = "jsPortalDownloadedFiles";
 let authMode = "login";
 let currentStudentId = null;
 let allLessons = [];
+let allLessonVideos = [];
 let activeCategory = "All";
 let activeTab = "lessons";
 let downloadedFiles = new Set(JSON.parse(localStorage.getItem(STORAGE_DOWNLOADED_KEY) || "[]"));
@@ -297,11 +300,6 @@ function createLessonCard(lesson) {
   const category = lesson.category || "General";
   const createdAt = formatDisplayDate(lesson.created_at);
   const fileListHtml = createFileList(lesson);
-  const videoUrl = String(lesson.video_url || '').trim();
-  const videoButtonHtml = videoUrl
-    ? `<button class="lesson-card__video-btn" type="button" data-video-url="${escapeHtml(videoUrl)}" data-lesson-id="${lesson.id ?? ''}">🎬 Watch Video</button>`
-    : '';
-
   return `
     <article class="lesson-card">
       <div class="lesson-card__header">
@@ -317,10 +315,38 @@ function createLessonCard(lesson) {
       </div>
       <div class="lesson-card__footer">
         ${fileListHtml}
-        ${videoButtonHtml}
       </div>
     </article>
   `;
+}
+
+function renderRecordedLessons(videos) {
+  if (!recordedLessonsContainer) return;
+  const groupedVideos = new Map();
+  (videos || []).forEach((video) => {
+    const lesson = allLessons.find((item) => item.id === video.lesson_id);
+    if (!lesson) return;
+    const group = groupedVideos.get(lesson.id) || { lesson, videos: [] };
+    group.videos.push(video);
+    groupedVideos.set(lesson.id, group);
+  });
+
+  if (!groupedVideos.size) {
+    recordedLessonsContainer.innerHTML = '<div class="empty-state">No recorded lessons available yet.</div>';
+    return;
+  }
+
+  recordedLessonsContainer.innerHTML = Array.from(groupedVideos.values()).map(({ lesson, videos: lessonVideos }) => `
+    <article class="lesson-card recorded-lesson-card">
+      <div class="lesson-card__header">
+        <span class="lesson-card__badge">${escapeHtml(lesson.lesson_number ? `Lesson ${String(lesson.lesson_number).padStart(2, "0")}` : "Lesson")}</span>
+        <h3 class="lesson-card__title">${escapeHtml(lesson.title || "Untitled lesson")}</h3>
+      </div>
+      <div class="lesson-video-list">
+        ${lessonVideos.map((video) => `<div class="lesson-video-item"><span>${escapeHtml(video.title)}</span><button class="lesson-card__video-btn" type="button" data-video-url="${escapeHtml(video.video_url)}" data-video-id="${video.id}" data-lesson-id="${lesson.id}">🎬 Watch</button></div>`).join("")}
+      </div>
+    </article>
+  `).join("");
 }
 
 function renderLessons(lessons) {
@@ -532,6 +558,7 @@ function showAuthScreen() {
   if (authContainer) authContainer.hidden = false;
   if (logoutButton) logoutButton.hidden = true;
   lessonsContainer.innerHTML = "";
+  if (recordedLessonsContainer) recordedLessonsContainer.innerHTML = "";
   hideApprovalState();
   showLoginForm();
   setStudentName("...");
@@ -542,29 +569,41 @@ function showPortalScreen() {
   if (authContainer) authContainer.hidden = true;
   if (logoutButton) logoutButton.hidden = false;
   lessonsContainer.innerHTML = '<div class="empty-state">Loading lessons...</div>';
+  if (recordedLessonsContainer) recordedLessonsContainer.innerHTML = '<div class="empty-state">Loading recorded lessons...</div>';
   hideApprovalState();
 }
 
 async function fetchLessons() {
   if (!supabaseClient) {
     allLessons = fallbackLessons;
+    allLessonVideos = [];
     updateFiltersAndRender();
+    renderRecordedLessons(allLessonVideos);
     return;
   }
 
   try {
     const { data, error } = await supabaseClient
       .from("lessons")
-      .select("id, title, lesson_number, description, file_url, video_url, created_at, category")
+      .select("id, title, lesson_number, description, file_url, created_at, category")
       .order("lesson_number", { ascending: true });
 
     if (error) throw error;
     allLessons = data || [];
+    const { data: videoData, error: videoError } = await supabaseClient
+      .from("lesson_videos")
+      .select("id, lesson_id, title, video_url, created_at")
+      .order("created_at", { ascending: false });
+    if (videoError) throw videoError;
+    allLessonVideos = videoData || [];
     updateFiltersAndRender();
+    renderRecordedLessons(allLessonVideos);
   } catch (error) {
     console.error("Failed to fetch lessons:", error);
     allLessons = fallbackLessons;
+    allLessonVideos = [];
     updateFiltersAndRender();
+    renderRecordedLessons(allLessonVideos);
   }
 }
 
@@ -915,7 +954,7 @@ async function openPreviewModal(fileUrl, fileName, lessonId) {
   }
 }
 
-async function openVideoModal(videoUrl, lessonId) {
+async function openVideoModal(videoUrl, lessonId, videoTitle = 'Lesson video') {
   if (!previewModal || !previewModalTitle || !previewModalBody) return;
 
   const videoId = getYouTubeVideoId(videoUrl);
@@ -924,7 +963,7 @@ async function openVideoModal(videoUrl, lessonId) {
     return;
   }
 
-  previewModalTitle.textContent = 'Lesson video';
+  previewModalTitle.textContent = videoTitle || 'Lesson video';
   previewModalBody.innerHTML = `<iframe class="preview-frame video-frame" src="https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1" title="Lesson video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
   previewModal.hidden = false;
   document.body.classList.add("modal-open");
@@ -945,7 +984,7 @@ function closeModal() {
 function handleLessonCardAction(event) {
   const videoButton = event.target.closest(".lesson-card__video-btn");
   if (videoButton) {
-    openVideoModal(videoButton.dataset.videoUrl, videoButton.dataset.lessonId);
+    openVideoModal(videoButton.dataset.videoUrl, videoButton.dataset.lessonId, videoButton.closest('.lesson-video-item')?.querySelector('span')?.textContent);
     return;
   }
 
@@ -961,6 +1000,12 @@ function handleLessonCardAction(event) {
   }
 
   handleLessonDownloadClick(event);
+}
+
+function handleRecordedLessonAction(event) {
+  const videoButton = event.target.closest(".lesson-card__video-btn");
+  if (!videoButton || !recordedLessonsContainer?.contains(videoButton)) return;
+  openVideoModal(videoButton.dataset.videoUrl, videoButton.dataset.lessonId, videoButton.closest('.lesson-video-item')?.querySelector('span')?.textContent);
 }
 
 function setTheme(theme) {
@@ -990,11 +1035,12 @@ function handleTabClick(event) {
 
   const isLessonsTab = activeTab === "lessons";
   if (lessonsSection) lessonsSection.hidden = !isLessonsTab;
+  if (recordedLessonsSection) recordedLessonsSection.hidden = activeTab !== "videos";
 
   if (placeholderContent) {
-    placeholderContent.hidden = isLessonsTab;
+    placeholderContent.hidden = isLessonsTab || activeTab === "videos";
 
-    if (!isLessonsTab) {
+    if (!isLessonsTab && activeTab !== "videos") {
       const titleElement = placeholderContent.querySelector("#placeholderTitle");
       const descElement = placeholderContent.querySelector("#placeholderDescription");
       let title = "Coming soon";
@@ -1069,6 +1115,10 @@ function attachEvents() {
 
   if (lessonsContainer) {
     lessonsContainer.addEventListener("click", handleLessonCardAction);
+  }
+
+  if (recordedLessonsContainer) {
+    recordedLessonsContainer.addEventListener("click", handleRecordedLessonAction);
   }
 
   if (themeToggleBtn) {

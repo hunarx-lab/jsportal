@@ -21,12 +21,10 @@ const lessonDescriptionInput = document.getElementById('lessonDescriptionInput')
 const lessonCategoryInput = document.getElementById('lessonCategoryInput');
 const lessonDateInput = document.getElementById('lessonDateInput');
 const lessonFileInput = document.getElementById('lessonFileInput');
-const videoUrlInput = document.getElementById('videoUrl');
 const editTitleInput = document.getElementById('editTitleInput');
 const editSessionInput = document.getElementById('editSessionInput');
 const editDescriptionInput = document.getElementById('editDescriptionInput');
 const editCategoryInput = document.getElementById('editCategoryInput');
-const editVideoUrlInput = document.getElementById('editVideoUrl');
 const editLessonFileInput = document.getElementById('editLessonFileInput');
 const uploadMessage = document.getElementById('uploadMessage');
 const editMessage = document.getElementById('editMessage');
@@ -35,8 +33,19 @@ const logoutButton = document.getElementById('logoutBtn');
 const activityStudentsList = document.getElementById('activityStudentsList');
 const activityLessonsList = document.getElementById('activityLessonsList');
 const activityMessage = document.getElementById('activityMessage');
+const videoForm = document.getElementById('videoForm');
+const videoLessonInput = document.getElementById('videoLessonInput');
+const videoTitleInput = document.getElementById('videoTitleInput');
+const videoUrlInput = document.getElementById('videoUrlInput');
+const videoMessage = document.getElementById('videoMessage');
+const videosList = document.getElementById('videosList');
+const adminTabs = Array.from(document.querySelectorAll('[data-admin-tab]'));
+const adminLessonsSection = document.getElementById('adminLessonsSection');
+const recordedLessonsSection = document.getElementById('recordedLessonsSection');
+const activitySection = document.getElementById('activitySection');
 
 let lessons = [];
+let lessonVideos = [];
 let editingLessonId = null;
 let currentUser = null;
 
@@ -125,10 +134,9 @@ function renderLessons() {
     const fileList = Array.isArray(lesson.file_url) ? lesson.file_url : lesson.file_url ? [{ url: lesson.file_url }] : [];
     const fileUrl = fileList[0]?.url || '#';
     const fileLabel = fileList.length > 1 ? `Open ${fileList.length} files` : 'Open file';
-    const videoBadge = lesson.video_url ? '<span class="admin-video-badge" title="Video attached">🎬</span>' : '';
     return `
       <tr>
-        <td>${title} ${videoBadge}</td>
+        <td>${title}</td>
         <td>${session}</td>
         <td>${category}</td>
         <td>${date}</td>
@@ -150,27 +158,124 @@ async function loadLessons() {
   try {
     const { data, error } = await supabaseClient
       .from('lessons')
-      .select('id, title, lesson_number, description, category, file_url, video_url, created_at, storage_path')
+      .select('id, title, lesson_number, description, category, file_url, created_at, storage_path')
       .order('created_at', { ascending: false });
 
     if (error) throw error;
     lessons = data || [];
     renderLessons();
+    renderVideoLessonOptions();
+    renderVideos();
   } catch (error) {
     try {
       const { data, error: fallbackError } = await supabaseClient
         .from('lessons')
-        .select('id, title, lesson_number, description, category, file_url, video_url, created_at')
+        .select('id, title, lesson_number, description, category, file_url, created_at')
         .order('created_at', { ascending: false });
 
       if (fallbackError) throw fallbackError;
       lessons = data || [];
       renderLessons();
+      renderVideoLessonOptions();
+      renderVideos();
     } catch (fallbackError) {
       console.error(fallbackError);
       showMessage(adminAuthMessage, 'Unable to load lessons right now.', true);
     }
   }
+}
+
+function renderVideoLessonOptions() {
+  if (!videoLessonInput) return;
+  const sortedLessons = lessons.slice().sort((a, b) => Number(a.lesson_number || 0) - Number(b.lesson_number || 0));
+  videoLessonInput.innerHTML = sortedLessons.length
+    ? sortedLessons.map((lesson) => `<option value="${lesson.id}">Session ${escapeHtml(lesson.lesson_number || '-')} - ${escapeHtml(lesson.title || 'Untitled lesson')}</option>`).join('')
+    : '<option value="">No lessons available</option>';
+}
+
+function renderVideos() {
+  if (!videosList) return;
+  if (!lessonVideos.length) {
+    videosList.innerHTML = '<div class="empty-state">No recorded lessons yet.</div>';
+    return;
+  }
+
+  const groupedVideos = new Map();
+  lessonVideos.forEach((video) => {
+    const lesson = lessons.find((item) => item.id === video.lesson_id) || { title: 'Unknown lesson', lesson_number: '-' };
+    const group = groupedVideos.get(video.lesson_id) || { lesson, videos: [] };
+    group.videos.push(video);
+    groupedVideos.set(video.lesson_id, group);
+  });
+
+  videosList.innerHTML = Array.from(groupedVideos.values()).map(({ lesson, videos }) => `
+    <section class="admin-video-group">
+      <h3>Session ${escapeHtml(lesson.lesson_number || '-')} - ${escapeHtml(lesson.title || 'Untitled lesson')}</h3>
+      <ul class="admin-activity-list">
+        ${videos.map((video) => `<li class="admin-activity-item"><strong>${escapeHtml(video.title)}</strong><span>${escapeHtml(video.video_url)}</span><button class="admin-action-btn" type="button" data-video-action="delete" data-id="${video.id}">Delete</button></li>`).join('')}
+      </ul>
+    </section>
+  `).join('');
+}
+
+async function loadLessonVideos() {
+  if (!supabaseClient) return;
+  const { data, error } = await supabaseClient
+    .from('lesson_videos')
+    .select('id, lesson_id, title, video_url, created_at')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  lessonVideos = data || [];
+  renderVideoLessonOptions();
+  renderVideos();
+}
+
+async function addLessonVideo(event) {
+  event.preventDefault();
+  if (!supabaseClient || !currentUser || !(await ensureAdminSessionValid())) return;
+
+  const lessonId = Number(videoLessonInput?.value);
+  const title = videoTitleInput?.value.trim() || '';
+  const videoUrl = videoUrlInput?.value.trim() || '';
+  if (!Number.isFinite(lessonId) || !title || !videoUrl) {
+    showMessage(videoMessage, 'Please select a lesson and fill in every video field.', true);
+    return;
+  }
+
+  try {
+    const { error } = await supabaseClient.from('lesson_videos').insert([{ lesson_id: lessonId, title, video_url: videoUrl }]);
+    if (error) throw error;
+    videoForm.reset();
+    showMessage(videoMessage, 'Recorded lesson added successfully.', false);
+    await loadLessonVideos();
+  } catch (error) {
+    showMessage(videoMessage, error.message || 'Unable to add recorded lesson.', true);
+  }
+}
+
+async function deleteLessonVideo(id) {
+  if (!supabaseClient || !(await ensureAdminSessionValid())) return;
+  const video = lessonVideos.find((item) => item.id === id);
+  if (!video || !window.confirm(`Delete ${video.title || 'this recorded lesson'}?`)) return;
+  try {
+    const { error } = await supabaseClient.from('lesson_videos').delete().eq('id', id);
+    if (error) throw error;
+    await loadLessonVideos();
+  } catch (error) {
+    showMessage(videoMessage, error.message || 'Unable to delete recorded lesson.', true);
+  }
+}
+
+function handleVideoListClick(event) {
+  const button = event.target.closest('[data-video-action="delete"]');
+  if (button) deleteLessonVideo(Number(button.dataset.id));
+}
+
+function setAdminTab(tabName) {
+  adminTabs.forEach((tab) => tab.classList.toggle('portal-tab--active', tab.dataset.adminTab === tabName));
+  if (adminLessonsSection) adminLessonsSection.hidden = tabName !== 'lessons';
+  if (recordedLessonsSection) recordedLessonsSection.hidden = tabName !== 'videos';
+  if (activitySection) activitySection.hidden = tabName !== 'activity';
 }
 
 function renderActivityStudents(loginRows, studentProfiles) {
@@ -323,7 +428,7 @@ async function signInAdmin(event) {
 
     currentUser = data.user;
     showAdminScreen();
-    await Promise.all([loadLessons(), loadActivitySummary()]);
+    await Promise.all([loadLessons(), loadLessonVideos(), loadActivitySummary()]);
   } catch (error) {
     console.error("Login Error:", error);
     showMessage(adminAuthMessage, error.message || 'Sign-in failed.', true);
@@ -361,7 +466,6 @@ async function uploadLesson(event) {
   const description = lessonDescriptionInput?.value.trim();
   const category = lessonCategoryInput?.value;
   const lessonDate = lessonDateInput?.value;
-  const videoUrl = videoUrlInput?.value.trim() || null;
   const selectedFiles = Array.from(lessonFileInput?.files || []);
 
   if (!title || !sessionNumber || !category || !lessonDate || selectedFiles.length === 0) {
@@ -404,7 +508,6 @@ async function uploadLesson(event) {
       category,
       file_url: fileUrlEntries,
       storage_path: storagePaths,
-      video_url: videoUrl,
       created_at: lessonDate
     }]);
 
@@ -434,7 +537,6 @@ function startEditLesson(id) {
   editSessionInput.value = lesson.lesson_number || '';
   editDescriptionInput.value = lesson.description || '';
   editCategoryInput.value = lesson.category || 'Lesson Materials';
-  editVideoUrlInput.value = lesson.video_url || '';
   editForm.hidden = false;
 }
 
@@ -485,8 +587,7 @@ async function saveEditLesson(event) {
     title: editTitleInput.value.trim(),
     lesson_number: Number(editSessionInput.value),
     description: editDescriptionInput.value.trim(),
-    category: editCategoryInput.value || 'Lesson Materials',
-    video_url: editVideoUrlInput?.value.trim() || null
+    category: editCategoryInput.value || 'Lesson Materials'
   };
 
   let uploadedPaths = [];
@@ -573,9 +674,12 @@ async function initializeAdmin() {
 
   adminAuthForm?.addEventListener('submit', signInAdmin);
   uploadForm?.addEventListener('submit', uploadLesson);
+  videoForm?.addEventListener('submit', addLessonVideo);
   editForm?.addEventListener('submit', saveEditLesson);
   cancelEditBtn?.addEventListener('click', cancelEdit);
   lessonsTableBody?.addEventListener('click', handleTableClick);
+  videosList?.addEventListener('click', handleVideoListClick);
+  adminTabs.forEach((tab) => tab.addEventListener('click', () => setAdminTab(tab.dataset.adminTab)));
   logoutButton?.addEventListener('click', handleLogout);
   setDefaultLessonDate();
 
@@ -592,7 +696,7 @@ async function initializeAdmin() {
     }
     currentUser = session.user;
     showAdminScreen();
-    await Promise.all([loadLessons(), loadActivitySummary()]);
+    await Promise.all([loadLessons(), loadLessonVideos(), loadActivitySummary()]);
   } else {
     showLoginScreen();
   }

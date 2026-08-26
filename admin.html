@@ -13,7 +13,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="style.css?v=1.0.2" />
+    <link rel="stylesheet" href="style.css?v=1.0.4" />
   </head>
   <body>
     <div class="admin-shell">
@@ -60,6 +60,13 @@
         </section>
 
         <section id="adminContent" class="admin-panel" hidden>
+          <nav class="portal-tabs admin-tabs" role="tablist" aria-label="Admin sections">
+            <button class="portal-tab portal-tab--active" data-admin-tab="lessons" type="button">Lessons</button>
+            <button class="portal-tab" data-admin-tab="videos" type="button">Recorded Lessons</button>
+            <button class="portal-tab" data-admin-tab="activity" type="button">Activity</button>
+          </nav>
+
+          <section id="adminLessonsSection">
           <div class="admin-grid">
             <div class="admin-card">
               <h2>Upload lesson</h2>
@@ -87,10 +94,6 @@
                     <option value="Slide">Slide</option>
                     <option value="General">General</option>
                   </select>
-                </div>
-                <div class="admin-form__field">
-                  <label for="videoUrl">Video Link (YouTube, optional)</label>
-                  <input id="videoUrl" name="videoUrl" type="url" placeholder="https://youtube.com/watch?v=xxxxxxx" />
                 </div>
                 <div id="uploadMessage" class="auth-form__message" role="status"></div>
                 <div class="admin-form__field">
@@ -132,10 +135,6 @@
                     <option value="General">General</option>
                   </select>
                 </div>
-                <div class="admin-form__field">
-                  <label for="editVideoUrl">Video Link (YouTube, optional)</label>
-                  <input id="editVideoUrl" name="editVideoUrl" type="url" placeholder="https://youtube.com/watch?v=xxxxxxx" />
-                </div>
                 <div id="editMessage" class="auth-form__message" role="status"></div>
                 <div class="admin-form__field">
                   <label for="editLessonFileInput">Replace file</label>
@@ -170,8 +169,35 @@
               </table>
             </div>
           </section>
+          </section>
 
-          <section id="activitySection" class="admin-card">
+          <section id="recordedLessonsSection" class="admin-card" hidden>
+            <div class="admin-table-header">
+              <div>
+                <h2>Recorded Lessons</h2>
+                <p class="admin-table-meta">Add and manage multiple videos for each lesson.</p>
+              </div>
+            </div>
+            <form id="videoForm" class="admin-form admin-inline-form">
+              <div class="admin-form__field">
+                <label for="videoLessonInput">Lesson</label>
+                <select id="videoLessonInput" required></select>
+              </div>
+              <div class="admin-form__field">
+                <label for="videoTitleInput">Video Title</label>
+                <input id="videoTitleInput" type="text" placeholder="Part 1 - Basics" required />
+              </div>
+              <div class="admin-form__field">
+                <label for="videoUrlInput">YouTube Link</label>
+                <input id="videoUrlInput" type="url" placeholder="https://youtube.com/watch?v=XXXXXXXXXXX" required />
+              </div>
+              <div id="videoMessage" class="auth-form__message" role="status"></div>
+              <button class="admin-form__submit" type="submit">Add recorded lesson</button>
+            </form>
+            <div id="videosList" class="admin-video-groups"></div>
+          </section>
+
+          <section id="activitySection" class="admin-card" hidden>
             <div class="admin-table-header">
               <h2>Activity</h2>
               <p class="admin-table-meta">Student logins, lesson views, and downloads.</p>
@@ -197,6 +223,6 @@
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="admin.js?v=1.0.2"></script>
+    <script src="admin.js?v=1.0.4"></script>
   </body>
 </html>

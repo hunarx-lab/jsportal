@@ -1,6 +1,28 @@
--- Add optional YouTube links to lessons.
-alter table public.lessons
-add column if not exists video_url text;
+-- Store one or more recorded videos per lesson.
+create table if not exists public.lesson_videos (
+  id bigint generated always as identity primary key,
+  lesson_id bigint not null references public.lessons(id) on delete cascade,
+  title text not null,
+  video_url text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.lesson_videos enable row level security;
+
+drop policy if exists "Authenticated users can read lesson_videos" on public.lesson_videos;
+create policy "Authenticated users can read lesson_videos"
+on public.lesson_videos for select
+to authenticated
+using (true);
+
+drop policy if exists "Admin can manage lesson_videos" on public.lesson_videos;
+create policy "Admin can manage lesson_videos"
+on public.lesson_videos for all
+to authenticated
+using ((auth.jwt() ->> 'email') = 'admin@gmail.com')
+with check ((auth.jwt() ->> 'email') = 'admin@gmail.com');
+
+alter table public.lessons drop column if exists video_url;
 
 -- Create the activity_log table
 create table if not exists public.activity_log (

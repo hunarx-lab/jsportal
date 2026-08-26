@@ -13,7 +13,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="style.css?v=1.0.2" />
+    <link rel="stylesheet" href="style.css?v=1.0.4" />
   </head>
   <body>
     <div class="page-shell" id="content" hidden>
@@ -38,7 +38,7 @@
             </div>
           </div>
           <p class="hero__subtitle">
-            Browse lessons by title and view the newest uploads in Portal.
+            Browse lessons by title and view the newest uploads.
           </p>
         </div>
       </header>
@@ -47,6 +47,7 @@
       <main class="content">
         <nav class="portal-tabs" role="tablist" aria-label="Dashboard tabs">
           <button class="portal-tab portal-tab--active" data-tab="lessons" type="button">Daily Lessons</button>
+          <button class="portal-tab" data-tab="videos" type="button">Recorded Lessons</button>
           <button class="portal-tab portal-tab--disabled" data-tab="assignments" data-disabled="true" type="button" aria-disabled="true">
             Assignments <span class="tab-badge">Coming Soon</span>
           </button>
@@ -74,6 +75,13 @@
             <div id="lessonFilters" class="lesson-filters" aria-label="Lesson categories"></div>
           </div>
           <div id="lessonsContainer" class="lessons-grid" aria-live="polite"></div>
+        </section>
+        <section id="recordedLessonsSection" class="lessons-section" hidden>
+          <div class="section-heading">
+            <p class="hero__eyebrow">Video library</p>
+            <h2>Recorded Lessons</h2>
+          </div>
+          <div id="recordedLessonsContainer" class="lessons-grid" aria-live="polite"></div>
         </section>
       </main>
     </div>
@@ -211,6 +219,6 @@
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="app.auth.js?v=1.0.3"></script>
+    <script src="app.auth.js?v=1.0.4"></script>
   </body>
 </html>

@@ -1115,6 +1115,51 @@ body.modal-open {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.admin-video-groups,
+.lesson-video-list {
+  display: grid;
+  gap: 16px;
+}
+
+.admin-video-group h3 {
+  margin: 0 0 10px;
+  color: var(--text-primary);
+}
+
+.admin-video-item,
+.lesson-video-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.lesson-video-item {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.lesson-video-item:last-child {
+  border-bottom: 0;
+}
+
+.lesson-card__video-btn {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 14px;
+  background: var(--accent);
+  color: #111827;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lesson-card__video-btn:hover {
+  background: var(--accent-hover);
+}
+
 .admin-actions {
   display: flex;
   gap: 8px;
