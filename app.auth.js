@@ -47,10 +47,17 @@ const previewDownloadButton = document.getElementById("previewDownloadButton");
 const portalToast = document.getElementById("portalToast");
 const closePreviewModal = document.getElementById("closePreviewModal");
 const closePreviewButton = document.getElementById("closePreviewButton");
+const studentStatusSection = document.getElementById("studentStatusSection");
+const lessonProgressCard = document.getElementById("lessonProgressCard");
+const progressSummary = document.getElementById("progressSummary");
+const progressFill = document.getElementById("progressFill");
+const progressText = document.getElementById("progressText");
+const studentAnnouncements = document.getElementById("studentAnnouncements");
 const portalTabs = Array.from(document.querySelectorAll(".portal-tab"));
 
 const STORAGE_THEME_KEY = "jsPortalTheme";
 const STORAGE_DOWNLOADED_KEY = "jsPortalDownloadedFiles";
+const STORAGE_DISMISSED_ANNOUNCEMENTS_KEY = "jsPortalDismissedAnnouncements";
 let authMode = "login";
 let currentStudentId = null;
 let allLessons = [];
@@ -58,6 +65,7 @@ let allLessonVideos = [];
 let activeCategory = "All";
 let activeTab = "lessons";
 let downloadedFiles = new Set(JSON.parse(localStorage.getItem(STORAGE_DOWNLOADED_KEY) || "[]"));
+let dismissedAnnouncements = new Set(JSON.parse(localStorage.getItem(STORAGE_DISMISSED_ANNOUNCEMENTS_KEY) || "[]"));
 let pendingApprovalMessage = "";
 let portalToastTimeout = null;
 
@@ -87,6 +95,29 @@ function formatDisplayDate(value) {
     month: "long",
     day: "numeric"
   }).format(date);
+}
+
+function formatRelativeTime(value) {
+  if (!value) return "Recently";
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Recently";
+
+  const diffMs = Date.now() - date.getTime();
+  const diffMinutes = Math.max(1, Math.round(diffMs / 60000));
+  if (diffMinutes < 60) return `${diffMinutes} minute${diffMinutes === 1 ? "" : "s"} ago`;
+
+  const diffHours = Math.round(diffMinutes / 60);
+  if (diffHours < 24) return `${diffHours} hour${diffHours === 1 ? "" : "s"} ago`;
+
+  const diffDays = Math.round(diffHours / 24);
+  if (diffDays < 30) return `${diffDays} day${diffDays === 1 ? "" : "s"} ago`;
+
+  const diffMonths = Math.round(diffDays / 30);
+  if (diffMonths < 12) return `${diffMonths} month${diffMonths === 1 ? "" : "s"} ago`;
+
+  const diffYears = Math.round(diffMonths / 12);
+  return `${diffYears} year${diffYears === 1 ? "" : "s"} ago`;
 }
 
 function escapeHtml(value) {
@@ -568,9 +599,125 @@ function showPortalScreen() {
   if (pageShell) pageShell.hidden = false;
   if (authContainer) authContainer.hidden = true;
   if (logoutButton) logoutButton.hidden = false;
+  if (studentStatusSection) studentStatusSection.hidden = true;
   lessonsContainer.innerHTML = '<div class="empty-state">Loading lessons...</div>';
   if (recordedLessonsContainer) recordedLessonsContainer.innerHTML = '<div class="empty-state">Loading recorded lessons...</div>';
   hideApprovalState();
+}
+
+function renderLessonProgress(viewedCount, totalLessons) {
+  if (!progressSummary || !progressText || !progressFill || !studentStatusSection) return;
+
+  const safeTotal = Number.isFinite(totalLessons) ? Math.max(totalLessons, 0) : 0;
+  const safeViewed = Number.isFinite(viewedCount) ? Math.max(viewedCount, 0) : 0;
+  const percentage = safeTotal > 0 ? Math.min((safeViewed / safeTotal) * 100, 100) : 0;
+
+  progressSummary.textContent = `${safeViewed} / ${safeTotal} lessons`;
+  progressFill.style.width = `${percentage}%`;
+
+  if (safeTotal === 0) {
+    progressText.textContent = "No lessons are available yet.";
+    studentStatusSection.hidden = true;
+    return;
+  }
+
+  if (safeViewed === 0) {
+    progressText.textContent = "You have not started yet.";
+  } else {
+    progressText.textContent = `You've completed ${safeViewed} / ${safeTotal} lessons 🎉`;
+  }
+
+  studentStatusSection.hidden = false;
+}
+
+async function fetchStudentLessonProgress() {
+  if (!supabaseClient || !currentStudentId) {
+    renderLessonProgress(0, 0);
+    return;
+  }
+
+  try {
+    const { data: viewedRows, error: viewedError } = await supabaseClient
+      .from("activity_log")
+      .select("lesson_id")
+      .eq("student_id", currentStudentId)
+      .eq("action_type", "view");
+
+    if (viewedError) throw viewedError;
+
+    const { count, error: totalError } = await supabaseClient
+      .from("lessons")
+      .select("id", { count: "exact" });
+
+    if (totalError) throw totalError;
+
+    const uniqueLessonIds = new Set(
+      (viewedRows || [])
+        .map((row) => row.lesson_id)
+        .filter((lessonId) => lessonId !== null && lessonId !== undefined)
+    );
+
+    renderLessonProgress(uniqueLessonIds.size, count ?? 0);
+  } catch (error) {
+    console.error("Failed to fetch lesson progress:", error);
+    renderLessonProgress(0, 0);
+  }
+}
+
+function persistDismissedAnnouncements() {
+  localStorage.setItem(STORAGE_DISMISSED_ANNOUNCEMENTS_KEY, JSON.stringify(Array.from(dismissedAnnouncements)));
+}
+
+function renderAnnouncements(announcements) {
+  if (!studentAnnouncements || !studentStatusSection) return;
+
+  const visibleAnnouncements = (announcements || []).filter((announcement) => {
+    const id = Number(announcement.id);
+    return !Number.isNaN(id) ? !dismissedAnnouncements.has(id) : true;
+  }).slice(0, 3);
+
+  if (!visibleAnnouncements.length) {
+    studentAnnouncements.innerHTML = '<div class="empty-state">No announcements yet.</div>';
+    studentStatusSection.hidden = false;
+    return;
+  }
+
+  studentAnnouncements.innerHTML = visibleAnnouncements.map((announcement) => `
+    <article class="announcement-card" data-announcement-id="${announcement.id}">
+      <div class="announcement-card__header">
+        <div class="announcement-card__title-wrap">
+          <span class="hero__eyebrow">Update</span>
+          <h3 class="announcement-card__title">${escapeHtml(announcement.title || "Announcement")}</h3>
+        </div>
+        <span class="announcement-card__meta">${formatRelativeTime(announcement.created_at)}</span>
+      </div>
+      <p class="announcement-card__body">${escapeHtml(announcement.message || "")}</p>
+      <div class="announcement-card__actions">
+        <button class="announcement-card__toggle" type="button" data-announcement-action="toggle" data-announcement-id="${announcement.id}">Hide</button>
+        <button class="announcement-card__dismiss" type="button" data-announcement-action="dismiss" data-announcement-id="${announcement.id}">Dismiss</button>
+      </div>
+    </article>
+  `).join("");
+
+  studentStatusSection.hidden = false;
+}
+
+async function fetchAnnouncements() {
+  if (!supabaseClient) return;
+
+  try {
+    const { data, error } = await supabaseClient
+      .from("announcements")
+      .select("id, title, message, created_at")
+      .order("created_at", { ascending: false })
+      .limit(3);
+
+    if (error) throw error;
+    renderAnnouncements(data || []);
+  } catch (error) {
+    console.error("Failed to fetch announcements:", error);
+    renderAnnouncements([]);
+  }
 }
 
 async function fetchLessons() {
@@ -801,7 +948,7 @@ async function handleLogin(event) {
     await logActivityEvent(user.id, null, "login");
     setStudentName(profileData?.full_name || "...");
     showPortalScreen();
-    await fetchLessons();
+    await Promise.all([fetchLessons(), fetchAnnouncements(), fetchStudentLessonProgress()]);
   } catch (error) {
     showAuthMessage(getAuthErrorMessage(error), true);
   } finally {
@@ -864,7 +1011,7 @@ async function handleAuthStateChange(_event, session) {
     currentStudentId = user.id;
     setStudentName(profileData?.full_name || "...");
     showPortalScreen();
-    await fetchLessons();
+    await Promise.all([fetchLessons(), fetchAnnouncements(), fetchStudentLessonProgress()]);
   } catch (error) {
     console.error("Auth state check failed:", error);
     showAuthScreen();
@@ -1008,6 +1155,31 @@ function handleRecordedLessonAction(event) {
   openVideoModal(videoButton.dataset.videoUrl, videoButton.dataset.lessonId, videoButton.closest('.lesson-video-item')?.querySelector('span')?.textContent);
 }
 
+function handleAnnouncementCardAction(event) {
+  const button = event.target.closest("[data-announcement-action]");
+  if (!button || !studentAnnouncements?.contains(button)) return;
+
+  const announcementId = Number(button.dataset.announcementId);
+  if (!Number.isFinite(announcementId)) return;
+
+  const card = button.closest(".announcement-card");
+  if (!card) return;
+
+  if (button.dataset.announcementAction === "dismiss") {
+    dismissedAnnouncements.add(announcementId);
+    persistDismissedAnnouncements();
+    fetchAnnouncements();
+    return;
+  }
+
+  const body = card.querySelector(".announcement-card__body");
+  if (!body) return;
+
+  const isHidden = body.hidden;
+  body.hidden = !isHidden;
+  button.textContent = isHidden ? "Hide" : "Show";
+}
+
 function setTheme(theme) {
   if (theme === "light") {
     document.documentElement.classList.add("theme-light");
@@ -1034,13 +1206,20 @@ function handleTabClick(event) {
   portalTabs.forEach((tab) => tab.classList.toggle("portal-tab--active", tab === button));
 
   const isLessonsTab = activeTab === "lessons";
+  const isVideosTab = activeTab === "videos";
+  const isAnnouncementsTab = activeTab === "announcements";
+
   if (lessonsSection) lessonsSection.hidden = !isLessonsTab;
-  if (recordedLessonsSection) recordedLessonsSection.hidden = activeTab !== "videos";
+  if (recordedLessonsSection) recordedLessonsSection.hidden = !isVideosTab;
+
+  if (studentStatusSection) {
+    studentStatusSection.hidden = !isLessonsTab && !isAnnouncementsTab;
+  }
 
   if (placeholderContent) {
-    placeholderContent.hidden = isLessonsTab || activeTab === "videos";
+    placeholderContent.hidden = isLessonsTab || isVideosTab || isAnnouncementsTab;
 
-    if (!isLessonsTab && activeTab !== "videos") {
+    if (!isLessonsTab && !isVideosTab && !isAnnouncementsTab) {
       const titleElement = placeholderContent.querySelector("#placeholderTitle");
       const descElement = placeholderContent.querySelector("#placeholderDescription");
       let title = "Coming soon";
@@ -1052,14 +1231,15 @@ function handleTabClick(event) {
       } else if (activeTab === "quizzes") {
         title = "Quizzes coming soon";
         description = "Quizzes will appear here when the section is launched.";
-      } else if (activeTab === "announcements") {
-        title = "Announcements coming soon";
-        description = "Important announcements will be available here soon.";
       }
 
       if (titleElement) titleElement.textContent = title;
       if (descElement) descElement.textContent = description;
     }
+  }
+
+  if (isAnnouncementsTab && studentAnnouncements) {
+    fetchAnnouncements();
   }
 }
 
@@ -1119,6 +1299,10 @@ function attachEvents() {
 
   if (recordedLessonsContainer) {
     recordedLessonsContainer.addEventListener("click", handleRecordedLessonAction);
+  }
+
+  if (studentAnnouncements) {
+    studentAnnouncements.addEventListener("click", handleAnnouncementCardAction);
   }
 
   if (themeToggleBtn) {

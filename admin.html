@@ -13,7 +13,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="style.css?v=1.0.4" />
+    <link rel="stylesheet" href="style.css?v=1.0.5" />
   </head>
   <body>
     <div class="admin-shell">
@@ -64,6 +64,7 @@
             <button class="portal-tab portal-tab--active" data-admin-tab="lessons" type="button">Lessons</button>
             <button class="portal-tab" data-admin-tab="videos" type="button">Recorded Lessons</button>
             <button class="portal-tab" data-admin-tab="activity" type="button">Activity</button>
+            <button class="portal-tab" data-admin-tab="announcements" type="button">Announcements</button>
           </nav>
 
           <section id="adminLessonsSection">
@@ -214,6 +215,26 @@
               </div>
             </div>
           </section>
+
+          <section id="announcementsSection" class="admin-card" hidden>
+            <div class="admin-table-header">
+              <h2>Announcements</h2>
+              <p class="admin-table-meta">Post updates for students and remove outdated notices.</p>
+            </div>
+            <form id="announcementForm" class="admin-form admin-inline-form">
+              <div class="admin-form__field">
+                <label for="announcementTitleInput">Title</label>
+                <input id="announcementTitleInput" type="text" placeholder="New update" required />
+              </div>
+              <div class="admin-form__field">
+                <label for="announcementMessageInput">Message</label>
+                <textarea id="announcementMessageInput" rows="4" placeholder="Share something important with students..." required></textarea>
+              </div>
+              <div id="announcementMessage" class="auth-form__message" role="status"></div>
+              <button class="admin-form__submit" type="submit">Post Announcement</button>
+            </form>
+            <div id="announcementsList" class="admin-announcements-list"></div>
+          </section>
         </section>
       </main>
     </div>
@@ -223,6 +244,6 @@
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="admin.js?v=1.0.4"></script>
+    <script src="admin.js?v=1.0.5"></script>
   </body>
 </html>

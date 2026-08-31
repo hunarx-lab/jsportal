@@ -39,13 +39,20 @@ const videoTitleInput = document.getElementById('videoTitleInput');
 const videoUrlInput = document.getElementById('videoUrlInput');
 const videoMessage = document.getElementById('videoMessage');
 const videosList = document.getElementById('videosList');
+const announcementForm = document.getElementById('announcementForm');
+const announcementTitleInput = document.getElementById('announcementTitleInput');
+const announcementMessageInput = document.getElementById('announcementMessageInput');
+const announcementMessage = document.getElementById('announcementMessage');
+const announcementsList = document.getElementById('announcementsList');
 const adminTabs = Array.from(document.querySelectorAll('[data-admin-tab]'));
 const adminLessonsSection = document.getElementById('adminLessonsSection');
 const recordedLessonsSection = document.getElementById('recordedLessonsSection');
 const activitySection = document.getElementById('activitySection');
+const announcementsSection = document.getElementById('announcementsSection');
 
 let lessons = [];
 let lessonVideos = [];
+let announcements = [];
 let editingLessonId = null;
 let currentUser = null;
 
@@ -276,6 +283,119 @@ function setAdminTab(tabName) {
   if (adminLessonsSection) adminLessonsSection.hidden = tabName !== 'lessons';
   if (recordedLessonsSection) recordedLessonsSection.hidden = tabName !== 'videos';
   if (activitySection) activitySection.hidden = tabName !== 'activity';
+  if (announcementsSection) announcementsSection.hidden = tabName !== 'announcements';
+}
+
+function formatRelativeTime(value) {
+  if (!value) return 'Recently';
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Recently';
+
+  const diffMs = Date.now() - date.getTime();
+  const diffMinutes = Math.max(1, Math.round(diffMs / 60000));
+  if (diffMinutes < 60) return `${diffMinutes} minute${diffMinutes === 1 ? '' : 's'} ago`;
+
+  const diffHours = Math.round(diffMinutes / 60);
+  if (diffHours < 24) return `${diffHours} hour${diffHours === 1 ? '' : 's'} ago`;
+
+  const diffDays = Math.round(diffHours / 24);
+  if (diffDays < 30) return `${diffDays} day${diffDays === 1 ? '' : 's'} ago`;
+
+  const diffMonths = Math.round(diffDays / 30);
+  if (diffMonths < 12) return `${diffMonths} month${diffMonths === 1 ? '' : 's'} ago`;
+
+  const diffYears = Math.round(diffMonths / 12);
+  return `${diffYears} year${diffYears === 1 ? '' : 's'} ago`;
+}
+
+function renderAnnouncementsList() {
+  if (!announcementsList) return;
+
+  if (!announcements.length) {
+    announcementsList.innerHTML = '<div class="empty-state">No announcements yet.</div>';
+    return;
+  }
+
+  announcementsList.innerHTML = announcements.map((announcement) => `
+    <article class="admin-announcement-item">
+      <div class="admin-announcement-item__header">
+        <h3 class="admin-announcement-item__title">${escapeHtml(announcement.title || 'Untitled announcement')}</h3>
+        <span class="admin-announcement-item__meta">${formatRelativeTime(announcement.created_at)}</span>
+      </div>
+      <p class="admin-announcement-item__message">${escapeHtml(announcement.message || '')}</p>
+      <button class="admin-form__submit admin-announcement-item__delete" type="button" data-announcement-action="delete" data-id="${announcement.id}">Delete</button>
+    </article>
+  `).join('');
+}
+
+async function loadAnnouncements() {
+  if (!supabaseClient) return;
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('announcements')
+      .select('id, title, message, created_at')
+      .order('created_at', { ascending: false });
+
+    if (error) throw error;
+    announcements = data || [];
+    renderAnnouncementsList();
+  } catch (error) {
+    console.error('Failed to load announcements:', error);
+    if (announcementMessage) {
+      showMessage(announcementMessage, 'Unable to load announcements right now.', true);
+    }
+  }
+}
+
+async function handleAnnouncementSubmit(event) {
+  event.preventDefault();
+  if (!supabaseClient || !currentUser || !(await ensureAdminSessionValid())) return;
+
+  const title = announcementTitleInput?.value.trim() || '';
+  const message = announcementMessageInput?.value.trim() || '';
+
+  if (!title || !message) {
+    showMessage(announcementMessage, 'Please fill in both the title and message.', true);
+    return;
+  }
+
+  try {
+    const { error } = await supabaseClient
+      .from('announcements')
+      .insert([{ title, message }]);
+
+    if (error) throw error;
+
+    announcementForm.reset();
+    showMessage(announcementMessage, 'Announcement posted successfully.', false);
+    await loadAnnouncements();
+  } catch (error) {
+    showMessage(announcementMessage, error.message || 'Unable to post announcement.', true);
+  }
+}
+
+async function deleteAnnouncement(id) {
+  if (!supabaseClient || !(await ensureAdminSessionValid())) return;
+
+  const item = announcements.find((announcement) => announcement.id === id);
+  if (!item || !window.confirm(`Delete ${item.title || 'this announcement'}?`)) return;
+
+  try {
+    const { error } = await supabaseClient.from('announcements').delete().eq('id', id);
+    if (error) throw error;
+    await loadAnnouncements();
+  } catch (error) {
+    showMessage(announcementMessage, error.message || 'Unable to delete announcement.', true);
+  }
+}
+
+function handleAnnouncementListClick(event) {
+  const button = event.target.closest('[data-announcement-action="delete"]');
+  if (button) {
+    deleteAnnouncement(Number(button.dataset.id));
+  }
 }
 
 function renderActivityStudents(loginRows, studentProfiles) {
@@ -428,7 +548,8 @@ async function signInAdmin(event) {
 
     currentUser = data.user;
     showAdminScreen();
-    await Promise.all([loadLessons(), loadLessonVideos(), loadActivitySummary()]);
+    setAdminTab('lessons');
+    await Promise.all([loadLessons(), loadLessonVideos(), loadActivitySummary(), loadAnnouncements()]);
   } catch (error) {
     console.error("Login Error:", error);
     showMessage(adminAuthMessage, error.message || 'Sign-in failed.', true);
@@ -676,9 +797,11 @@ async function initializeAdmin() {
   uploadForm?.addEventListener('submit', uploadLesson);
   videoForm?.addEventListener('submit', addLessonVideo);
   editForm?.addEventListener('submit', saveEditLesson);
+  announcementForm?.addEventListener('submit', handleAnnouncementSubmit);
   cancelEditBtn?.addEventListener('click', cancelEdit);
   lessonsTableBody?.addEventListener('click', handleTableClick);
   videosList?.addEventListener('click', handleVideoListClick);
+  announcementsList?.addEventListener('click', handleAnnouncementListClick);
   adminTabs.forEach((tab) => tab.addEventListener('click', () => setAdminTab(tab.dataset.adminTab)));
   logoutButton?.addEventListener('click', handleLogout);
   setDefaultLessonDate();
@@ -696,7 +819,8 @@ async function initializeAdmin() {
     }
     currentUser = session.user;
     showAdminScreen();
-    await Promise.all([loadLessons(), loadLessonVideos(), loadActivitySummary()]);
+    setAdminTab('lessons');
+    await Promise.all([loadLessons(), loadLessonVideos(), loadActivitySummary(), loadAnnouncements()]);
   } else {
     showLoginScreen();
   }

@@ -13,7 +13,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="style.css?v=1.0.4" />
+    <link rel="stylesheet" href="style.css?v=1.0.5" />
   </head>
   <body>
     <div class="page-shell" id="content" hidden>
@@ -54,8 +54,8 @@
           <button class="portal-tab portal-tab--disabled" data-tab="quizzes" data-disabled="true" type="button" aria-disabled="true">
             Quizzes <span class="tab-badge">Coming Soon</span>
           </button>
-          <button class="portal-tab portal-tab--disabled" data-tab="announcements" data-disabled="true" type="button" aria-disabled="true">
-            Announcements <span class="tab-badge">Coming Soon</span>
+          <button class="portal-tab" data-tab="announcements" type="button">
+            Announcements
           </button>
         </nav>
 
@@ -64,6 +64,20 @@
             <h2 id="placeholderTitle">Coming soon</h2>
             <p id="placeholderDescription">We are building this section for future student assignments, quizzes, and announcements.</p>
           </div>
+        </section>
+
+        <section id="studentStatusSection" class="student-status-section" hidden>
+          <div id="lessonProgressCard" class="progress-card" aria-live="polite">
+            <div class="progress-card__header">
+              <p class="hero__eyebrow">Lesson progress</p>
+              <span id="progressSummary" class="progress-summary">0 / 0 lessons</span>
+            </div>
+            <div class="progress-bar" aria-label="Lesson progress">
+              <div id="progressFill" class="progress-bar__fill"></div>
+            </div>
+            <p id="progressText" class="progress-text">You have not started yet.</p>
+          </div>
+          <div id="studentAnnouncements" class="announcements-stack" aria-live="polite"></div>
         </section>
 
         <section id="lessonsSection" class="lessons-section">
@@ -219,6 +233,6 @@
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="app.auth.js?v=1.0.4"></script>
+    <script src="app.auth.js?v=1.0.5"></script>
   </body>
 </html>
