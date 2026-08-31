@@ -52,6 +52,15 @@ with check (
   student_id = auth.uid()
 );
 
+drop policy if exists "Students can read their own activity" on public.activity_log;
+create policy "Students can read their own activity"
+on public.activity_log
+for select
+to authenticated
+using (
+  student_id = auth.uid()
+);
+
 -- Only the admin can read activity rows
 create policy "Admin can read all activity"
 on public.activity_log

@@ -644,6 +644,7 @@ async function fetchStudentLessonProgress() {
       .eq("action_type", "view");
 
     if (viewedError) throw viewedError;
+    console.log("Lesson progress raw viewed row count:", viewedRows?.length ?? 0, viewedRows);
 
     const { count, error: totalError } = await supabaseClient
       .from("lessons")
